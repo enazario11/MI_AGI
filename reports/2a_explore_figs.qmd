@@ -91,6 +91,8 @@ theme_custom <- function(){
 #| fig-width: 8
 #| fig-height: 8
 #| results: hide
+#| echo: false
+#| layout-ncol: 4
 
 #NWA
 #Surface and bottom oxygen
@@ -183,7 +185,7 @@ for(i in 1:length(unique(agi_ground$Common.name))){
     curr_ground <- agi_ground %>% filter(Common.name == curr_sp)
 
     agi_dat2 <- agi_dat %>% filter(Common.name == curr_sp)
-    mgmt_hull_folder <- list.files(paste0("data/enviro/", agi_dat2$region), full.names = TRUE, pattern = agi_dat2$mgmt_region)
+    mgmt_hull_folder <- list.files(paste0("data/enviro/", agi_dat2$region[1]), full.names = TRUE, pattern = agi_dat2$mgmt_region[1])
      mgmt_hull <- st_read(mgmt_hull_folder[1])
 
     agi_bot <- AGI(sp_name = curr_sp, enviro = "bottom")
@@ -417,38 +419,6 @@ ggplot() +
 
 ```
 
-```{r}
-#| warning: false
-#| message: false
-#| label: cod mod
-#| echo: false
-#| out-width: 100%
-
-#run glm to see rship between indices
-agi_cod_df <- as.data.frame(agi_cod, xy = TRUE)
-colnames(agi_cod_df) <- c("lon", "lat", "agi")
-mi_cod_df <- as.data.frame(mi_cod, xy = TRUE)
-colnames(mi_cod_df) <- c("lon", "lat", "mi")
-
-cod_df <- cbind(mi_cod_df$lon, mi_cod_df$lat, mi_cod_df$mi, agi_cod_df$agi) %>% as.data.frame()
-colnames(cod_df) <- c("lon", "lat", "mi", "agi")
-cod_df$loc <- numFactor(cod_df$lon, cod_df$lat)
-
-mod_cod <- glmmTMB(agi ~ mi + exp(loc + 0 | NULL), data = cod_df, family = "Gamma"); summary(mod_cod)
-res_cod <- DHARMa::simulateResiduals(mod_cod)
-plot(res_cod)
-
-#plot prediction
-pred_df_cod <- data.frame(mi = seq(min(cod_df$mi), max(cod_df$mi), length = 1000))
-pred_df_cod$pred_agi <- predict(mod_cod, type = "response", newdata = pred_df_cod, re.form = NA)
-
-ggplot() + 
-    geom_point(aes(x = terra::values(mi_cod), y = values(agi_cod)), color = "cornflowerblue", size = 2, alpha = 0.8) + 
-    geom_line(data = pred_df_cod, aes(x = mi, y = pred_agi), color = "black", linewidth = 1.3) + 
-    theme_custom()
-  
-```
-
 ## Black sea bass
 
 ```{r}
@@ -495,38 +465,6 @@ ggplot() +
   theme_custom()
 
 ```
-
-```{r}
-#| warning: false
-#| message: false
-#| label: bass mod
-#| echo: false
-#| out-width: 100%
-
-#run glm to see rship between indices
-agi_bas_df <- as.data.frame(agi_bas, xy = TRUE)
-colnames(agi_bas_df) <- c("lon", "lat", "agi")
-mi_bas_df <- as.data.frame(mi_bas, xy = TRUE)
-colnames(mi_bas_df) <- c("lon", "lat", "mi")
-
-bas_df <- cbind(mi_bas_df$lon, mi_bas_df$lat, mi_bas_df$mi, agi_bas_df$agi) %>% as.data.frame()
-colnames(bas_df) <- c("lon", "lat", "mi", "agi")
-bas_df$loc <- numFactor(bas_df$lon, bas_df$lat)
-
-mod_bas <- glmmTMB(agi ~ mi + exp(loc + 0 | NULL), data = bas_df, family = "Gamma"); summary(mod_bas)
-res_bas <- DHARMa::simulateResiduals(mod_bas)
-plot(res_bas)
-
-#plot prediction
-pred_df_bas <- data.frame(mi = seq(min(bas_df$mi), max(bas_df$mi), length = 1000))
-pred_df_bas$pred_agi <- predict(mod_bas, type = "response", newdata = pred_df_bas, re.form = NA)
-
-ggplot() + 
-    geom_point(aes(x = values(mi_bas), y = values(agi_bas)), color = "cornflowerblue", size = 2, alpha = 0.8) + 
-    geom_line(data = pred_df_bas, aes(x = mi, y = pred_agi), color = "black", linewidth = 1.3) + 
-    theme_custom()
-
-```
 :::
 
 # AGI time series
@@ -538,10 +476,9 @@ Ran example plot for red snapper (SE management zone).
 #| message: false
 #| label: agi crit time
 #| echo: false
-#| out-width: 100%
 #| results: hide
 #| fig-width: 10
-#| fig-height: 8
+#| fig-height: 6
 
 
 agi_bas <- AGI(sp_name = "Red snapper", enviro = "bottom", take_median = FALSE)
@@ -591,4 +528,47 @@ ggplot(crit_df_bas, aes(date, perc_crit*100)) +
     scale_color_manual(values = c("#2C7329", "goldenrod", "#C07A3F", "#5F9ACE"))+
     theme_custom()
 
+```
+
+# Conservation areas
+
+## Yelloweye Rockfish Conservation Area Explore
+
+```{r}
+#| warning: false
+#| message: false
+#| label: agi crit time
+#| echo: false
+#| results: hide
+#| fig-width: 4
+#| fig-height: 4
+#| layout-ncol: 3
+
+#get all YRCA polygons
+gca_layers <- st_layers("data/enviro/nep/WCR_GCA.gdb")
+yrca_layer <- st_read(dsn = gdb_path, layer = "YRCA_All_20231201")
+ggplot(data = yrca_layer) +
+  geom_sf() +
+  theme_minimal()
+
+#get yelloweye agi
+yelloweye_agi <- AGI(sp_name = "Yelloweye rockfish", enviro = "bottom", take_median = FALSE)
+
+#crop and plot
+yrca_agi <- crop(yelloweye_agi, yrca_layer, mask = TRUE)
+yrca_agi_ann <- tapp(yrca_agi, index = "years", fun = mean, na.rm = TRUE)
+yrca_agi_ann_avg <- global(yrca_agi_ann, fun = "mean", na.rm = TRUE)
+
+yrca_agi_avg_dat <- data.frame(year = as.numeric(time(yrca_agi_ann)), 
+                               mean_agi = yrca_agi_ann_avg$mean)
+
+ggplot(yrca_agi_avg_dat, aes(year, mean_agi)) +
+  geom_point(size = 3, color = "dodgerblue4") +
+  geom_line(color = "dodgerblue4", alpha = 0.5) +
+  geom_smooth(method = "lm", color = "grey70", se = FALSE, linetype = "dashed") +
+  xlab("") + 
+  ylab("Mean yelloweye rockfish AGI across all YRCAs") + 
+  tidyquant::theme_tq() + 
+  theme(axis.title = element_text(size = 16), 
+        axis.text = element_text(size = 14))
 ```
