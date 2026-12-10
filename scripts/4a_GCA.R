@@ -3,6 +3,8 @@ library(tidyverse)
 library(sf)
 source("functions/agi_calc.R")
 
+land <- rnaturalearth::ne_countries(scale = "medium", returnclass = "sf")
+
 ### management area shapefiles ####
 #West Coast EEZ
 eez_layer <- read_sf("data/enviro/nep/eez/eez.shp")
@@ -36,10 +38,20 @@ gdb_path <- "data/enviro/nep/WCR_GCA.gdb"
 # Groundfish exclusion areas (GEAs) protect sensitive areas year round and closed to both comm and rec groundfish fisheries -- just grab GEA_ALL
 # trawl/nontrawl RCAs are specific to gear type and cover all rockfish species. Trawl RCA (limited entry and open access non-groundfish trawl gears); non-trawl (limited entry non-trawl and open access non-trawl gears)
 # does not include recreational rockfish conservation areas. Also doesn't include bloack area closures or bycatch reduction areas, though these either pertain to species not being evaluted here or are highly temporary closures so static maps are likely inaccurate (salmon and whiting, respectively)
-gca_layer <- st_read(dsn = gdb_path, layer = "YRCA_All_20231201")
+all_layers <- st_layers(gdb_path)$name
+target_layers <- grep("YRCA", all_layers, value = TRUE, invert = TRUE)
 
-ggplot(data = gca_layer) +
-  geom_sf() +
+gca_list <- setNames(
+  lapply(target_layers, function(lyr) st_read(gdb_path, layer = lyr, quiet = TRUE)),
+  target_layers)
+gca_layer <- dplyr::bind_rows(gca_list, .id = "source_layer")
+
+ggplot() +
+  geom_sf(data = gca_layer, aes(fill = SITE_NAME), alpha = 0.5) +
+  geom_sf(data = land, fill = "grey85", color = "grey85", linewidth = 0.2) +
+  scale_x_continuous(expand =c(0,0),limits = c(-128,-115)) +
+  scale_y_continuous(expand=c(0,0),limits = c(30,50)) +
+  scale_fill_viridis_d() +
   theme_minimal()
 
 #Essential fish habitat conservation areas (EFHCA). Area created and enforced to protect groundfish essential fish habitat. Number of fishing limitations in these zones. 
@@ -55,6 +67,15 @@ efhca_layer <- read_sf("data/enviro/nep/EFHCA shapefile_2020/EFH_ConsArea_polygo
 ggplot(data = efhca_layer) +
   geom_sf() +
   theme_minimal()
+
+ggplot() +
+  geom_sf(data = efhca_layer, aes(fill = AREA_NAME), alpha = 0.5) +
+  geom_sf(data = land, fill = "grey85", color = "grey85", linewidth = 0.2) +
+  scale_x_continuous(expand =c(0,0),limits = c(-128,-115)) +
+  scale_y_continuous(expand=c(0,0),limits = c(30,50)) +
+  scale_fill_viridis_d() +
+  theme_minimal() + 
+  theme(legend.position = "none")
 
 # Essential fish habitat deep-sea ecosystem conservation area (DECA) -- active > 3500m depth. Closed to bottom contact gear to protect deep-water habitats including deep-sea corals. Number of fishing prohibitions. 
 deca_layer <- read_sf("data/enviro/nep/DECA_2020/DECA_polygons_v20191107.shp")

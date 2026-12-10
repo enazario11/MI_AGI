@@ -544,8 +544,28 @@ ggplot(crit_df_bas, aes(date, perc_crit*100)) +
 #| fig-height: 9
 #| layout-ncol: 2
 
+#plot map of sites
 gdb_path <- "data/enviro/nep/WCR_GCA.gdb"
 gca_layers <- st_layers(gdb_path)
+
+all_layers <- st_layers(gdb_path)$name
+target_layers <- grep("YRCA", all_layers, value = TRUE)
+
+yrca_list <- setNames(
+  lapply(target_layers, function(lyr) st_read(gdb_path, layer = lyr, quiet = TRUE)),
+  target_layers)
+yrca_layer <- dplyr::bind_rows(yrca_list, .id = "source_layer")
+
+ggplot() +
+  geom_sf(data = yrca_layer, aes(fill = SITE_NAME), alpha = 0.5) +
+  geom_sf(data = land, fill = "grey85", color = "grey85", linewidth = 0.2) +
+  scale_x_continuous(expand =c(0,0),limits = c(-126,-122)) +
+  scale_y_continuous(expand=c(0,0),limits = c(39,49)) +
+  scale_fill_viridis_d() +
+  theme_minimal() + 
+  theme(legend.position = "none")
+
+#calculate mean agi per site
 yrca_layers <- gca_layers[grepl("YRCA", gca_layers$name), ]
 
 yelloweye_agi <- AGI(sp_name = "Yelloweye rockfish", enviro = "bottom", take_median = FALSE)
@@ -634,9 +654,27 @@ yrca_dat_long %>% filter(YRCA_closure == "YRCA_All_20231201") %>%
 #| label: agi gca
 #| echo: false
 #| results: hide
-#| fig-width: 10
+#| fig-width: 8
 #| fig-height: 8
 
+#plot map of sites
+all_layers <- st_layers(gdb_path)$name
+target_layers <- grep("YRCA", all_layers, value = TRUE, invert = TRUE)
+
+gca_list <- setNames(
+  lapply(target_layers, function(lyr) st_read(gdb_path, layer = lyr, quiet = TRUE)),
+  target_layers)
+gca_layer <- dplyr::bind_rows(gca_list, .id = "source_layer")
+
+ggplot() +
+  geom_sf(data = gca_layer, aes(fill = SITE_NAME), alpha = 0.5) +
+  geom_sf(data = land, fill = "grey85", color = "grey85", linewidth = 0.2) +
+  scale_x_continuous(expand =c(0,0),limits = c(-128,-115)) +
+  scale_y_continuous(expand=c(0,0),limits = c(30,50)) +
+  scale_fill_viridis_d() +
+  theme_minimal()
+
+#calculate agi averages per site
 agi_ground_nep <- tpref_oxythresh %>% filter(enviro_layer == "bottom" & rows > 10) %>% filter(survey_1 == "WCANN" | survey_1 == "WCTRI")
 gca_noYRCA_layers <- gca_layers[!grepl("YRCA", gca_layers$name), ]
 gca_agi_all <- NULL
@@ -704,7 +742,7 @@ ggplot(gca_agi_all, aes(GEA_closure, mean_AGI, fill = sp_name, color = sp_name))
   theme(axis.title = element_text(size = 14), 
         axis.text = element_text(size = 12), 
         #legend.position = "none", 
-        axis.text.x = element_text(angle = 45, hjust = 1))
+        axis.text.x = element_text(angle = 90, hjust = 1))
 ```
 
 ## Essential fish habitat conservation areas
@@ -716,8 +754,21 @@ ggplot(gca_agi_all, aes(GEA_closure, mean_AGI, fill = sp_name, color = sp_name))
 #| echo: false
 #| results: hide
 #| fig-width: 10
-#| fig-height: 8
+#| fig-height: 10
 
+efhca_layer <- read_sf("data/enviro/nep/EFHCA shapefile_2020/EFH_ConsArea_polygons_v20191107.shp")
+
+#plot sites 
+ggplot() +
+  geom_sf(data = efhca_layer, aes(fill = AREA_NAME), alpha = 0.5) +
+  geom_sf(data = land, fill = "grey85", color = "grey85", linewidth = 0.2) +
+  scale_x_continuous(expand =c(0,0),limits = c(-128,-115)) +
+  scale_y_continuous(expand=c(0,0),limits = c(30,50)) +
+  scale_fill_viridis_d() +
+  theme_minimal() + 
+  theme(legend.position = "none")
+
+#get average agi per species and site
 efhca_agi_all <- NULL
 for(i in 1:nrow(agi_ground_nep)){
 
@@ -777,8 +828,8 @@ ggplot(efhca_agi_all, aes(EFHCA_closure, mean_AGI, fill = sp_name, color = sp_na
   tidyquant::theme_tq() + 
   theme(axis.title = element_text(size = 14), 
         axis.text = element_text(size = 12), 
-        #legend.position = "none", 
-        axis.text.x = element_text(angle = 45, hjust = 1))
+        legend.position = "none", 
+        axis.text.x = element_text(angle = 90, hjust = 1))
 ```
 
 ## MPAs
@@ -790,10 +841,23 @@ ggplot(efhca_agi_all, aes(EFHCA_closure, mean_AGI, fill = sp_name, color = sp_na
 #| echo: false
 #| results: hide
 #| fig-width: 10
-#| fig-height: 8
+#| fig-height: 10
 
-mpa_layer <- rbind(mpa_fed_layer, mpa_state_layer)
+#plot sites
+mpa_fed_layer <- st_read("data/enviro/nep/WC_MPA/data/commondata/mpa_selections_noaa/MPA_Fed_noEFH.shp") %>% filter(!grepl("Essential Fish Habitat", Site_Name))
+mpa_state_layer <- st_read("data/enviro/nep/WC_MPA/data/commondata/mpa_selections_noaa/MPA_State.shp")
 
+mpa_layer <- rbind(mpa_fed_layer, mpa_state_layer) %>% st_transform(crs = 4326)
+
+ggplot() +
+  geom_sf(data = mpa_layer, aes(fill = Gov_Level), alpha = 0.5) +
+  geom_sf(data = land, fill = "grey85", color = "grey85", linewidth = 0.2) +
+  scale_x_continuous(expand =c(0,0),limits = c(-126,-115)) +
+  scale_y_continuous(expand=c(0,0),limits = c(30,45)) +
+  scale_fill_viridis_d() +
+  theme_minimal()
+
+#get average agi per site and species
 mpa_agi_all <- NULL
 for(i in 1:nrow(agi_ground_nep)){
 
@@ -853,6 +917,6 @@ ggplot(drop_na(mpa_agi_all), aes(MPA_closure, mean_AGI, fill = sp_name, color = 
   tidyquant::theme_tq() + 
   theme(axis.title = element_text(size = 14), 
         axis.text = element_text(size = 12), 
-        #legend.position = "none", 
-        axis.text.x = element_text(angle = 45, hjust = 1))
+        legend.position = "none", 
+        axis.text.x = element_text(angle = 90, hjust = 1))
 ```
